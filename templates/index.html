@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilibili 自动点赞管理</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/@sweetalert2/theme-dark@4/dark.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold mb-8">Bilibili 自动点赞管理系统</h1>
+        
+        <!-- 账号管理部分 -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold">账号管理</h2>
+                <button onclick="addAccount()" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                    添加账号
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full">
+                    <thead>
+                        <tr class="bg-gray-50">
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                <input type="checkbox" id="selectAll" onchange="toggleSelectAll()">
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                昵称
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                UID
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                状态
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                操作
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="accountsList">
+                        <!-- 账号列表将通过 JavaScript 动态填充 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 点赞任务部分 -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-xl font-semibold mb-4">点赞任务</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">BV号（如BV1xx411c7Xg）</label>
+                    <input type="text" id="bvid" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                </div>
+                <button onclick="startLikeTask()" class="w-full bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">
+                    开始点赞任务
+                </button>
+            </div>
+        </div>
+
+        <!-- 日志记录部分 -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold mb-4">任务日志</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full">
+                    <thead>
+                        <tr class="bg-gray-50">
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                时间
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                执行UID
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                BV号
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                状态
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                消息
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="logsList">
+                        <!-- 日志列表将通过 JavaScript 动态填充 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 获取账号列表
+        async function fetchAccounts() {
+            const response = await fetch('/api/accounts');
+            const accounts = await response.json();
+            const tbody = document.getElementById('accountsList');
+            tbody.innerHTML = accounts.map(account => `
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <input type="checkbox" class="account-checkbox" value="${account.id}">
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">${account.nickname}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${account.dedeuserid}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${account.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                            ${account.is_active ? '活跃' : '已失效'}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <button onclick="deleteAccount(${account.id})" class="text-red-600 hover:text-red-900">删除</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // 添加账号
+        async function addAccount() {
+            const { value: formValues } = await Swal.fire({
+                title: '添加新账号',
+                html: `
+                    <input id="swal-nickname" class="swal2-input" placeholder="账号昵称">
+                    <textarea id="swal-cookies" class="swal2-textarea" placeholder="请粘贴Cookies信息"></textarea>
+                    <div class="text-sm text-gray-600 mt-2">
+                        <p>获取Cookie方法：</p>
+                        <ol class="list-decimal list-inside">
+                            <li>在B站登录账号</li>
+                            <li>按F12打开开发者工具</li>
+                            <li>切换到Network标签页</li>
+                            <li>刷新页面</li>
+                            <li>点击任意请求</li>
+                            <li>在Headers中找到Cookie</li>
+                            <li>复制完整的Cookie值</li>
+                        </ol>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                preConfirm: () => {
+                    const nickname = document.getElementById('swal-nickname').value;
+                    const cookies = document.getElementById('swal-cookies').value;
+                    if (!nickname || !cookies) {
+                        Swal.showValidationMessage('请填写所有字段');
+                        return false;
+                    }
+                    return { nickname, cookies }
+                }
+            });
+
+            if (formValues) {
+                const formData = new FormData();
+                formData.append('nickname', formValues.nickname);
+                formData.append('cookies', formValues.cookies);
+
+                try {
+                    const response = await fetch('/api/accounts', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const result = await response.json();
+                    
+                    if (result.status === 'success') {
+                        Swal.fire('成功', '账号添加成功！', 'success');
+                        fetchAccounts();
+                    } else {
+                        Swal.fire('错误', result.message || '添加失败', 'error');
+                    }
+                } catch (error) {
+                    Swal.fire('错误', '添加账号时发生错误', 'error');
+                }
+            }
+        }
+
+        // 删除账号
+        async function deleteAccount(id) {
+            const result = await Swal.fire({
+                title: '确认删除',
+                text: '确定要删除这个账号吗？',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: '确定删除',
+                cancelButtonText: '取消'
+            });
+
+            if (result.isConfirmed) {
+                try {
+                    const response = await fetch(`/api/accounts/${id}`, {
+                        method: 'DELETE'
+                    });
+                    const result = await response.json();
+                    
+                    if (result.status === 'success') {
+                        Swal.fire('成功', '账号已删除！', 'success');
+                        fetchAccounts();
+                    } else {
+                        Swal.fire('错误', '删除失败', 'error');
+                    }
+                } catch (error) {
+                    Swal.fire('错误', '删除账号时发生错误', 'error');
+                }
+            }
+        }
+
+        // 全选/取消全选
+        function toggleSelectAll() {
+            const selectAll = document.getElementById('selectAll');
+            const checkboxes = document.getElementsByClassName('account-checkbox');
+            Array.from(checkboxes).forEach(checkbox => {
+                checkbox.checked = selectAll.checked;
+            });
+        }
+
+        // 开始点赞任务
+        async function startLikeTask() {
+            const bvid = document.getElementById('bvid').value.trim();
+            if (!bvid) {
+                Swal.fire('错误', '请输入BV号', 'error');
+                return;
+            }
+
+            const checkboxes = document.getElementsByClassName('account-checkbox');
+            const selectedAccounts = Array.from(checkboxes)
+                .filter(cb => cb.checked)
+                .map(cb => parseInt(cb.value));
+
+            if (selectedAccounts.length === 0) {
+                Swal.fire('错误', '请选择至少一个账号', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/like', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        account_ids: selectedAccounts,
+                        bvid: bvid
+                    })
+                });
+                const result = await response.json();
+                
+                if (result.status === 'success') {
+                    Swal.fire('成功', '点赞任务已完成！', 'success');
+                    fetchLogs();
+                } else {
+                    Swal.fire('错误', result.message || '任务执行失败', 'error');
+                }
+            } catch (error) {
+                Swal.fire('错误', '执行任务时发生错误', 'error');
+            }
+        }
+
+        // 获取日志
+        async function fetchLogs() {
+            const response = await fetch('/api/logs');
+            const logs = await response.json();
+            const tbody = document.getElementById('logsList');
+            tbody.innerHTML = logs.map(log => `
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap">${log.created_at}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${log.dedeuserid}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${log.bvid}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${log.status === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                            ${log.status === 'success' ? '成功' : '失败'}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">${log.message}</td>
+                </tr>
+            `).join('');
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchAccounts();
+            fetchLogs();
+            // 每30秒刷新一次日志
+            setInterval(fetchLogs, 30000);
+        });
+    </script>
+</body>
+</html>
